@@ -165,8 +165,6 @@ Debugging in Chrome:
 
 ## Documentation
 
-- [`docs/PRODUCT.md`](docs/PRODUCT.md) — product scope, users, and constraints
-- [`docs/DESIGN.md`](docs/DESIGN.md) — visual tokens, platform skins, and layout rules
 - [`docs/PRIVACY.md`](docs/PRIVACY.md) — privacy policy
 
 ## Disclaimer
