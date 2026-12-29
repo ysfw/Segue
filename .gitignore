@@ -1,0 +1,13 @@
+node_modules/
+dist/
+demo/node_modules/
+demo/out/
+.env
+.env.*
+*.log
+.DS_Store
+*.pem
+*.crx
+*.zip
+.impeccable/
+.idea/

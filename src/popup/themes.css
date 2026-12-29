@@ -1,0 +1,189 @@
+/* Neutral base and platform-adaptive themes keyed by data-source and data-theme. */
+:root {
+  --popup-width: 400px;
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-title: var(--font-ui);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-btn: 8px;
+  --radius-field: 10px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --bg: #ffffff;
+  --surface: #f4f4f5;
+  --surface-hover: #eaecef;
+  --divider: #e4e4e7;
+  --text: #18181b;
+  --text-muted: #52525b;
+  --text-subtle: #666670;
+
+  --accent: #18181b;
+  --accent-hover: #2d2d33;
+  --accent-ink: #ffffff;
+  --accent-soft: #f0f0f2;
+  --role-user: #18181b;
+
+  --switch-off: #8a8a92;
+  --switch-knob: #ffffff;
+  --scrollbar: #d4d4d8;
+  --scrollbar-hover: #a1a1aa;
+
+  --warn-icon: #b45309;
+  --danger-bg: #fbecec;
+  --danger-icon: #b91c1c;
+  --danger-text: #7f1d1d;
+  --ok-bg: #eaf6ee;
+  --ok-border: #8bc9a2;
+  --ok-text: #14532d;
+}
+
+:root[data-theme="dark"] {
+  --bg: #18181b;
+  --surface: #27272a;
+  --surface-hover: #323236;
+  --divider: #2e2e33;
+  --text: #f4f4f5;
+  --text-muted: #b0b0b8;
+  --text-subtle: #9696a0;
+
+  --accent: #f4f4f5;
+  --accent-hover: #ffffff;
+  --accent-ink: #18181b;
+  --accent-soft: #2e2e33;
+  --role-user: #f4f4f5;
+
+  --switch-off: #6c6c75;
+  --switch-knob: #18181b;
+  --scrollbar: #3f3f46;
+  --scrollbar-hover: #5a5a63;
+
+  --warn-icon: #f5b841;
+  --danger-bg: #2f1b1d;
+  --danger-icon: #f87171;
+  --danger-text: #ffd4d4;
+  --ok-bg: #162b20;
+  --ok-border: #2b6b49;
+  --ok-text: #9de8bc;
+}
+
+/* ChatGPT */
+:root[data-source="chatgpt"] {
+  --radius-btn: 999px;
+  --radius-field: 12px;
+  --bg: #ffffff;
+  --surface: #f4f4f4;
+  --surface-hover: #e8e8e8;
+  --divider: #e5e5e5;
+  --text: #0d0d0d;
+  --text-muted: #5d5d5d;
+  --text-subtle: #6e6e6e;
+  --accent: #0d0d0d;
+  --accent-hover: #2c2c2c;
+  --accent-ink: #ffffff;
+  --accent-soft: #ececec;
+  --role-user: #0d0d0d;
+  --switch-off: #8a8a8a;
+  --switch-knob: #ffffff;
+  --scrollbar: #d4d4d4;
+  --scrollbar-hover: #a8a8a8;
+}
+
+:root[data-source="chatgpt"][data-theme="dark"] {
+  --bg: #212121;
+  --surface: #2f2f2f;
+  --surface-hover: #3a3a3a;
+  --divider: #353535;
+  --text: #ececec;
+  --text-muted: #b4b4b4;
+  --text-subtle: #9a9a9a;
+  --accent: #ececec;
+  --accent-hover: #ffffff;
+  --accent-ink: #0d0d0d;
+  --accent-soft: #383838;
+  --role-user: #ececec;
+  --switch-off: #737373;
+  --switch-knob: #212121;
+  --scrollbar: #424242;
+  --scrollbar-hover: #5e5e5e;
+}
+
+/* Claude */
+:root[data-source="claude"] {
+  --font-title: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --bg: #faf9f5;
+  --surface: #f0eee6;
+  --surface-hover: #e7e3d8;
+  --divider: #e3dfd3;
+  --text: #141413;
+  --text-muted: #5a574f;
+  --text-subtle: #6c685f;
+  --accent: #b85231;
+  --accent-hover: #9f4427;
+  --accent-ink: #ffffff;
+  --accent-soft: #f2e4dc;
+  --role-user: #a84829;
+  --switch-off: #8c877b;
+  --switch-knob: #faf9f5;
+  --scrollbar: #d4cec0;
+  --scrollbar-hover: #aba494;
+}
+
+:root[data-source="claude"][data-theme="dark"] {
+  --bg: #262624;
+  --surface: #30302e;
+  --surface-hover: #3a3a37;
+  --divider: #3a3a36;
+  --text: #faf9f5;
+  --text-muted: #b8b4a8;
+  --text-subtle: #a39f94;
+  --accent: #d97757;
+  --accent-hover: #e38b6d;
+  --accent-ink: #181715;
+  --accent-soft: #3d2c25;
+  --role-user: #e7967a;
+  --switch-off: #78756c;
+  --switch-knob: #181715;
+  --scrollbar: #474640;
+  --scrollbar-hover: #636159;
+}
+
+/* Gemini */
+:root[data-source="gemini"] {
+  --radius-btn: 999px;
+  --radius-field: 14px;
+  --bg: #f0f4f9;
+  --surface: #e4eaf3;
+  --surface-hover: #d8e1ee;
+  --divider: #d3dbe6;
+  --text: #1f1f1f;
+  --text-muted: #4b5563;
+  --text-subtle: #5b6573;
+  --accent: #0b57d0;
+  --accent-hover: #0842a0;
+  --accent-ink: #ffffff;
+  --accent-soft: #d3e3fd;
+  --role-user: #0b57d0;
+  --switch-off: #7d8796;
+  --switch-knob: #ffffff;
+  --scrollbar: #c4cfde;
+  --scrollbar-hover: #96a6bd;
+}
+
+:root[data-source="gemini"][data-theme="dark"] {
+  --bg: #131314;
+  --surface: #1e1f20;
+  --surface-hover: #292a2c;
+  --divider: #2c2e30;
+  --text: #e3e3e3;
+  --text-muted: #a4abb3;
+  --text-subtle: #8f969e;
+  --accent: #a8c7fa;
+  --accent-hover: #c2d7fb;
+  --accent-ink: #062e6f;
+  --accent-soft: #1f3354;
+  --role-user: #a8c7fa;
+  --switch-off: #6b7075;
+  --switch-knob: #131314;
+  --scrollbar: #3a3d40;
+  --scrollbar-hover: #565a5f;
+}

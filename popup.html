@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" data-source="neutral" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Segue</title>
+    <link rel="stylesheet" href="/src/popup/popup.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <!-- Keep coordinates synced with assets/icon.svg -->
+          <svg
+            class="brand-mark"
+            width="22"
+            height="22"
+            viewBox="0 0 128 128"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect class="mark-bg" x="6" y="6" width="116" height="116" rx="28" />
+            <rect class="mark-sheet-back" x="26" y="28" width="52" height="38" rx="10" />
+            <path class="mark-line" d="M38 43h26M38 53h16" stroke-width="6" stroke-linecap="round" />
+            <rect class="mark-sheet-front" x="50" y="62" width="52" height="38" rx="10" />
+            <path class="mark-arrow" d="M64 81h24m0 0-8-8m8 8-8 8" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <h1 class="app-title">Segue</h1>
+        </div>
+        <div class="topbar-actions">
+          <span
+            id="cache-indicator"
+            class="cache-indicator"
+            role="img"
+            tabindex="0"
+            aria-label="Cached. Refresh to re-scan."
+            data-tooltip="Cached · Refresh to re-scan"
+            hidden
+          >
+            <svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <ellipse cx="12" cy="5" rx="8" ry="3" />
+              <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+              <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+            </svg>
+          </span>
+          <button id="refresh-btn" class="btn-refresh" type="button" title="Scan this chat" data-mode="refresh" hidden>
+            <svg class="icon icon-refresh" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+            <svg class="icon icon-stop" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="7" y="7" width="10" height="10" rx="2" />
+            </svg>
+            <span id="refresh-btn-label">Scan</span>
+          </button>
+        </div>
+      </header>
+
+      <label id="auto-scroll-row" class="switch-row" for="auto-scroll-toggle" hidden>
+        <span class="switch-title">Auto-scroll for full history</span>
+        <input id="auto-scroll-toggle" class="switch-input sr-only" type="checkbox" role="switch" />
+        <span class="switch-track" aria-hidden="true"></span>
+      </label>
+
+      <section id="state-panel" class="state-panel" aria-live="polite" data-loading="true" data-tone="loading">
+        <div class="state-loading-bar" aria-hidden="true"></div>
+        <p id="state-message" class="state-message">Reading this chat…</p>
+        <button id="retry-btn" class="btn btn-secondary state-retry-btn" type="button" hidden>Retry</button>
+      </section>
+
+      <div id="workspace" class="workspace" hidden>
+        <div class="workspace-body">
+          <section class="summary-section" aria-label="Conversation summary">
+            <h2 id="chat-title" class="chat-title" dir="auto"></h2>
+            <p id="chat-meta" class="meta-line"></p>
+          </section>
+
+          <div id="warnings-container" class="banners" aria-live="polite" dir="auto" tabindex="0"></div>
+
+          <section class="turns-section" aria-label="Select messages to include">
+            <div class="turns-toolbar">
+              <span class="section-label">Messages</span>
+              <div class="trim-controls">
+                <button id="select-all-btn" class="btn-text" type="button">All</button>
+                <span class="trim-sep" aria-hidden="true">&middot;</span>
+                <div class="last-n-inline">
+                  <button id="select-last-btn" class="btn-text" type="button">Last</button>
+                  <label class="sr-only" for="last-n-input">Number of recent messages</label>
+                  <input
+                    id="last-n-input"
+                    class="last-n-input"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value="6"
+                    inputmode="numeric"
+                  />
+                </div>
+              </div>
+            </div>
+            <ul id="turns-list" class="turns-list"></ul>
+          </section>
+
+          <details class="instructions-box">
+            <summary class="instructions-summary">
+              <span class="section-label">Handoff instructions</span>
+              <svg class="icon chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <div class="instructions-body">
+              <label class="sr-only" for="instructions-input">Handoff instructions</label>
+              <textarea id="instructions-input" class="instructions-input" rows="3" dir="auto"></textarea>
+              <button id="reset-instructions-btn" class="btn-text" type="button">
+                Reset to default
+              </button>
+            </div>
+          </details>
+        </div>
+
+        <footer class="actions">
+          <div class="action-row">
+            <button id="download-json-btn" class="btn btn-primary" type="button">
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M5 21h14" />
+              </svg>
+              <span>Download JSON</span>
+            </button>
+            <button id="copy-json-btn" class="btn btn-secondary" type="button">
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              <span>Copy JSON</span>
+            </button>
+          </div>
+          <div class="action-row">
+            <button id="download-md-btn" class="btn btn-secondary" type="button">
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M5 21h14" />
+              </svg>
+              <span>Download MD</span>
+            </button>
+            <button id="copy-md-btn" class="btn btn-secondary" type="button">
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              <span>Copy MD</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+
+      <p id="status-line" class="status-line" role="status" dir="auto"></p>
+    </main>
+    <script type="module" src="/src/popup/popup.ts"></script>
+  </body>
+</html>
