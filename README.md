@@ -54,8 +54,7 @@ Segue compiles into three isolated Manifest V3 bundles via `scripts/build.mjs`: 
 ```text
 segue/
 ├── assets/          Source extension icon (icon.svg)
-├── demo/            Isolated Playwright + Remotion demo video generator
-├── docs/            DESIGN.md, PRODUCT.md, PRIVACY.md, demo.mp4, demo-poster.png
+├── docs/            PRIVACY.md
 ├── public/          manifest.json and exported 16/32/48/128 PNG icons
 ├── scripts/         build.mjs (version-parity check + 3-pass Vite build + IIFE check)
 ├── src/
