@@ -33,13 +33,7 @@ When you hit a rate limit or want a second opinion mid-task, Segue reads the con
 
 ## Demo
 
-<p align="center">
-  <a href="docs/demo.mp4">
-    <img src="docs/demo-poster.png" alt="Segue demo preview — click to open docs/demo.mp4" width="840" />
-  </a>
-</p>
-
-Watch [`docs/demo.mp4`](docs/demo.mp4) for the walkthrough across ChatGPT (dark), Claude (light), and Gemini (dark): auto-scroll capture, turn trimming, secret warning detection, and JSON/Markdown export.
+https://github.com/user-attachments/assets/c1844d5e-1324-461a-90e4-da04c708f4fc
 
 ## Architecture
 
