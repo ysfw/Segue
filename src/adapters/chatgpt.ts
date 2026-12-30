@@ -87,29 +87,83 @@ function resolveTurnRole(el: Element): HandoffMessage["role"] | null {
   return null;
 }
 
+function isHiddenByAncestor(el: Element, doc: Document): boolean {
+  const view = doc.defaultView;
+  let cur: Element | null = el;
+  while (cur) {
+    if (
+      cur.hasAttribute("hidden") ||
+      cur.hasAttribute("inert") ||
+      cur.getAttribute("aria-hidden") === "true" ||
+      cur.getAttribute("data-transcript-hidden") === "true"
+    ) {
+      return true;
+    }
+    if (view && view.getComputedStyle(cur).display === "none") {
+      return true;
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+/**
+ * ChatGPT app-shell keeps previously visited conversations mounted inside <main>
+ * with data-transcript-hidden="false" and display:flex, hidden only by a zero-rect ancestor.
+ */
+function findActiveTarget(doc: Document): Element | null {
+  const mainTargets = Array.from(
+    doc.querySelectorAll("main [data-chatgpt-conversation-selection-target]"),
+  );
+  const targets =
+    mainTargets.length > 0
+      ? mainTargets
+      : Array.from(doc.querySelectorAll("[data-chatgpt-conversation-selection-target]"));
+  if (targets.length === 0) return null;
+  if (targets.length === 1) return targets[0] ?? null;
+
+  const rendered = targets.filter((el) => el.getClientRects().length > 0);
+  if (rendered.length === 1) return rendered[0] ?? null;
+
+  const pool = rendered.length > 0 ? rendered : targets;
+  const visible = pool.filter((el) => !isHiddenByAncestor(el, doc));
+  if (visible.length === 1) return visible[0] ?? null;
+
+  const candidates = visible.length > 0 ? visible : pool;
+  const urlId = doc.defaultView?.location.pathname.match(/^\/c\/([^/?#]+)/)?.[1];
+  if (urlId) {
+    const byUrl = candidates.find(
+      (el) => el.getAttribute("data-chatgpt-conversation-selection-target") === urlId,
+    );
+    if (byUrl) return byUrl;
+  }
+  return candidates[0] ?? null;
+}
+
 export const chatgptAdapter: SiteAdapter = {
   id: "chatgpt",
 
   findScrollRoot(doc) {
-    const firstMsg = queryFirstMatching(doc, SELECTORS.message)[0] ?? null;
+    const activeRoot: ParentNode = findActiveTarget(doc) ?? doc;
+    const firstMsg = queryFirstMatching(activeRoot, SELECTORS.message)[0] ?? null;
     return findScrollableAncestor(firstMsg, doc);
   },
 
   isStreaming(doc) {
-    return doc.querySelector(SELECTORS.streamingStop) !== null;
+    const activeRoot: ParentNode = findActiveTarget(doc) ?? doc;
+    return activeRoot.querySelector(SELECTORS.streamingStop) !== null;
   },
 
   getConversationId(doc) {
-    // ChatGPT app-shell project views can swap conversations under the same pathname.
-    const el =
-      doc.querySelector("main [data-chatgpt-conversation-selection-target]") ??
-      doc.querySelector("[data-chatgpt-conversation-selection-target]");
-    const attr = el?.getAttribute("data-chatgpt-conversation-selection-target")?.trim();
+    const attr = findActiveTarget(doc)
+      ?.getAttribute("data-chatgpt-conversation-selection-target")
+      ?.trim();
     return attr || null;
   },
 
   extract(doc, url) {
-    const messageEls = queryFirstMatching(doc, SELECTORS.message);
+    const activeRoot: ParentNode = findActiveTarget(doc) ?? doc;
+    const messageEls = queryFirstMatching(activeRoot, SELECTORS.message);
     const messages: Array<{ role: HandoffMessage["role"]; content: string }> = [];
     const attachmentRoots: Element[] = [];
 
