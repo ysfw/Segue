@@ -259,4 +259,102 @@ describe("background download worker", () => {
       conflictAction: "uniquify",
     });
   });
+
+  it("supports Firefox without onDeterminingFilename or storage.session and pins blob origin", async () => {
+    const messageListeners: Array<
+      (msg: unknown, sender: chrome.runtime.MessageSender, sendResponse: (r: unknown) => void) => boolean | void
+    > = [];
+    const downloadMock = vi.fn((_opts: unknown, cb: (id?: number) => void) => cb(7));
+
+    vi.stubGlobal("chrome", {
+      runtime: {
+        id: "segue@ysfw.github.io",
+        lastError: undefined,
+        getURL: (path: string) => `moz-extension://test-uuid/${path}`,
+        onMessage: { addListener: (fn: (typeof messageListeners)[number]) => messageListeners.push(fn) },
+      },
+      storage: {},
+      downloads: {
+        download: downloadMock,
+      },
+    });
+
+    vi.resetModules();
+    await import("../background/index");
+
+    const msgListener = messageListeners[0]!;
+    const send = (url: string, filename: string) =>
+      new Promise<unknown>((resolve) => {
+        msgListener(
+          {
+            type: "DOWNLOAD",
+            url,
+            filename,
+            mimeType: "application/json",
+          },
+          { id: "segue@ysfw.github.io", url: "moz-extension://test-uuid/popup.html" },
+          resolve,
+        );
+      });
+
+    expect(await send("blob:moz-extension://other-uuid/abc", "a.json")).toEqual({
+      ok: false,
+      error: "Unsupported download URL type.",
+    });
+    expect(await send("blob:chrome-extension://ext-id/abc", "a.json")).toEqual({
+      ok: false,
+      error: "Unsupported download URL type.",
+    });
+    expect(await send("blob:https://example.com/abc", "a.json")).toEqual({
+      ok: false,
+      error: "Unsupported download URL type.",
+    });
+    expect(await send("blob:moz-extension://test-uuid/abc", "CON.json")).toEqual({
+      ok: true,
+      downloadId: 7,
+    });
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    expect(downloadMock).toHaveBeenCalledWith(
+      {
+        url: "blob:moz-extension://test-uuid/abc",
+        filename: "_CON.json",
+        saveAs: true,
+      },
+      expect.any(Function),
+    );
+
+    const origCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const origRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const createObjectURL = vi.fn(() => "blob:moz-extension://test-uuid/from-data");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { value: createObjectURL, configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectURL, configurable: true });
+    try {
+      expect(await send("data:application/json;charset=utf-8;base64,e30=", "Event Segue.json")).toEqual({
+        ok: true,
+        downloadId: 7,
+      });
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(downloadMock).toHaveBeenLastCalledWith(
+        {
+          url: "blob:moz-extension://test-uuid/from-data",
+          filename: "Event Segue.json",
+          saveAs: true,
+        },
+        expect.any(Function),
+      );
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+    } finally {
+      if (origCreate) {
+        Object.defineProperty(URL, "createObjectURL", origCreate);
+      } else {
+        delete (URL as { createObjectURL?: unknown }).createObjectURL;
+      }
+      if (origRevoke) {
+        Object.defineProperty(URL, "revokeObjectURL", origRevoke);
+      } else {
+        delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
+      }
+    }
+  });
 });
