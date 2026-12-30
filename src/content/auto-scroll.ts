@@ -23,6 +23,8 @@ const TAIL_DEDUP_MIN_WINDOW = 20;
 
 const URL_CHANGED_ERROR =
   "Conversation URL changed during the scan. Try again after the page finishes loading.";
+const CONVERSATION_CHANGED_ERROR =
+  "Conversation changed during the scan. Try again after the page finishes loading.";
 const STREAMING_WARNING =
   "Assistant is still generating a reply. Wait until it finishes, then re-scan for a complete capture.";
 
@@ -31,6 +33,7 @@ export interface HarvestOptions {
   autoScroll: boolean;
   expectedUrl: string;
   signal?: AbortSignal;
+  getConversationId?: () => string | null;
   isStreaming?: () => boolean;
   extractOnce: () => PartialExtraction & { panelWarnings: string[] };
 }
@@ -226,12 +229,23 @@ function createHarvestAccumulator() {
   };
 }
 
-function checkUrlAndAbort(expectedUrl: string, signal?: AbortSignal): void {
+function checkContextAndAbort(
+  expectedUrl: string,
+  expectedConversationId: string | null,
+  getConversationId?: () => string | null,
+  signal?: AbortSignal,
+): void {
   if (signal?.aborted) {
     throw new Error("CANCELLED");
   }
   if (window.location.href !== expectedUrl) {
     throw new Error(URL_CHANGED_ERROR);
+  }
+  if (expectedConversationId !== null && getConversationId) {
+    const currentId = getConversationId();
+    if (currentId !== null && currentId !== expectedConversationId) {
+      throw new Error(CONVERSATION_CHANGED_ERROR);
+    }
   }
 }
 
@@ -239,19 +253,30 @@ async function settleAtTop(
   scrollRoot: HTMLElement,
   reversed: boolean,
   options: HarvestOptions,
+  expectedConversationId: string | null,
 ): Promise<{ settled: boolean; warning?: string }> {
   let lastHeight = scrollRoot.scrollHeight;
   let lastTopKey = "";
   let stableSteps = 0;
 
   for (let step = 0; step < MAX_TOP_SETTLE_STEPS; step++) {
-    checkUrlAndAbort(options.expectedUrl, options.signal);
+    checkContextAndAbort(
+      options.expectedUrl,
+      expectedConversationId,
+      options.getConversationId,
+      options.signal,
+    );
     // Recompute topTarget each loop so column-reverse scrollers chase newly prepended history.
     const currentMax = Math.max(0, scrollRoot.scrollHeight - scrollRoot.clientHeight);
     const topTarget = reversed ? -currentMax : 0;
     setScrollTopInstant(scrollRoot, topTarget);
     await wait(TOP_SETTLE_MS, options.signal);
-    checkUrlAndAbort(options.expectedUrl, options.signal);
+    checkContextAndAbort(
+      options.expectedUrl,
+      expectedConversationId,
+      options.getConversationId,
+      options.signal,
+    );
 
     const snapshot = options.extractOnce();
     const first = snapshot.messages[0];
@@ -291,8 +316,9 @@ async function settleAtTop(
  * Limitation: fixed settle timers (850ms top, 450ms sweep); slow networks may need manual scroll + Refresh.
  */
 export async function harvestWithAutoScroll(options: HarvestOptions): Promise<RawExtraction> {
-  const { scrollRoot, autoScroll, extractOnce, signal, expectedUrl } = options;
-  checkUrlAndAbort(expectedUrl, signal);
+  const { scrollRoot, autoScroll, extractOnce, signal, expectedUrl, getConversationId } = options;
+  const expectedConversationId = getConversationId?.() ?? null;
+  checkContextAndAbort(expectedUrl, expectedConversationId, getConversationId, signal);
   const accumulator = createHarvestAccumulator();
 
   if (!scrollRoot) {
@@ -327,7 +353,7 @@ export async function harvestWithAutoScroll(options: HarvestOptions): Promise<Ra
   const reversed = isColumnReverse(scrollRoot);
   const extraWarnings: string[] = [];
   let completeHistory = true;
-  let urlChanged = false;
+  let navigationAborted = false;
   let warnedStreaming = false;
 
   const checkStreaming = () => {
@@ -341,7 +367,7 @@ export async function harvestWithAutoScroll(options: HarvestOptions): Promise<Ra
   try {
     const initialMax = Math.max(0, scrollRoot.scrollHeight - scrollRoot.clientHeight);
     if (initialMax > SCROLL_EDGE_TOLERANCE_PX) {
-      const topResult = await settleAtTop(scrollRoot, reversed, options);
+      const topResult = await settleAtTop(scrollRoot, reversed, options, expectedConversationId);
       if (!topResult.settled) {
         completeHistory = false;
         if (topResult.warning) extraWarnings.push(topResult.warning);
@@ -355,7 +381,7 @@ export async function harvestWithAutoScroll(options: HarvestOptions): Promise<Ra
     let reachedBottom = false;
 
     while (true) {
-      checkUrlAndAbort(expectedUrl, signal);
+      checkContextAndAbort(expectedUrl, expectedConversationId, getConversationId, signal);
       checkStreaming();
       const viewport = scrollRoot.clientHeight || FALLBACK_VIEWPORT_PX;
       const stepSize = Math.max(MIN_SWEEP_STEP_PX, Math.floor(viewport * SWEEP_VIEWPORT_RATIO));
@@ -367,7 +393,7 @@ export async function harvestWithAutoScroll(options: HarvestOptions): Promise<Ra
       if (maxScroll > 0) {
         await wait(SWEEP_SETTLE_MS, signal);
       }
-      checkUrlAndAbort(expectedUrl, signal);
+      checkContextAndAbort(expectedUrl, expectedConversationId, getConversationId, signal);
 
       accumulator.addSnapshot(extractOnce());
       const updatedMaxScroll = Math.max(0, scrollRoot.scrollHeight - scrollRoot.clientHeight);
@@ -406,13 +432,16 @@ export async function harvestWithAutoScroll(options: HarvestOptions): Promise<Ra
       );
     }
   } catch (err) {
-    if (err instanceof Error && err.message === URL_CHANGED_ERROR) {
-      urlChanged = true;
+    if (
+      err instanceof Error &&
+      (err.message === URL_CHANGED_ERROR || err.message === CONVERSATION_CHANGED_ERROR)
+    ) {
+      navigationAborted = true;
     }
     throw err;
   } finally {
-    // Do not hijack scroll position in a newly navigated SPA route.
-    if (!urlChanged) {
+    // Do not hijack scroll position in a newly navigated SPA route or swapped chat.
+    if (!navigationAborted) {
       const restoredTop = reversed
         ? originalTop
         : Math.max(0, scrollRoot.scrollHeight - originalDistanceFromBottom);

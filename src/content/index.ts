@@ -71,6 +71,9 @@ async function handleExtract(
       autoScroll,
       expectedUrl,
       signal: controller.signal,
+      getConversationId: adapter.getConversationId
+        ? () => adapter.getConversationId!(document)
+        : undefined,
       isStreaming: adapter.isStreaming ? () => adapter.isStreaming!(document) : undefined,
       extractOnce: () => adapter.extract(document, window.location.href),
     });
