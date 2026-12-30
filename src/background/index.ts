@@ -10,6 +10,7 @@ import {
 const SESSION_DL_PREFIX = "dl:";
 const PENDING_QUEUE_KEY = "dl_pending_queue";
 const PENDING_TTL_MS = 15_000;
+const BLOB_REVOKE_FALLBACK_MS = 60_000;
 const MAX_BASE_FILENAME_BYTES = 240;
 const STRICT_DATA_URL_REGEX = /^data:(application\/json|text\/markdown)(?:;|,)/i;
 
@@ -38,13 +39,15 @@ function sanitizeDownloadFilename(raw: string, mimeType: string): string {
   return `${safeBase}.${expectedExt}`;
 }
 
+const supportsDeterminingFilename = Boolean(chrome.downloads.onDeterminingFilename);
+
 function isAllowedDownloadUrl(url: string, mimeType: string): boolean {
   if (!isAllowedDownloadMime(mimeType)) return false;
   const dataMatch = url.match(STRICT_DATA_URL_REGEX);
   if (dataMatch) {
     return dataMatch[1]?.toLowerCase() === mimeType.toLowerCase();
   }
-  return url.startsWith(`blob:chrome-extension://${chrome.runtime.id}/`);
+  return url.startsWith(`blob:${chrome.runtime.getURL("")}`);
 }
 
 async function computeUrlSignature(url: string): Promise<string> {
@@ -109,6 +112,44 @@ async function popMatchingFilename(item: chrome.downloads.DownloadItem): Promise
   });
 }
 
+function dataUrlToBlob(url: string, mimeType: string): Blob {
+  const commaIdx = url.indexOf(",");
+  if (commaIdx === -1) {
+    throw new Error("Invalid data URL.");
+  }
+  const meta = url.slice(0, commaIdx);
+  const data = url.slice(commaIdx + 1);
+  if (/;base64$/i.test(meta)) {
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: `${mimeType};charset=utf-8` });
+  }
+  return new Blob([decodeURIComponent(data)], { type: `${mimeType};charset=utf-8` });
+}
+
+function scheduleBackgroundBlobRevoke(blobUrl: string, downloadId: number): void {
+  let revoked = false;
+  const cleanup = () => {
+    if (revoked) return;
+    revoked = true;
+    URL.revokeObjectURL(blobUrl);
+    chrome.downloads.onChanged?.removeListener(onChanged);
+  };
+  const onChanged = (delta: chrome.downloads.DownloadDelta) => {
+    if (
+      delta.id === downloadId &&
+      (delta.state?.current === "complete" || delta.state?.current === "interrupted")
+    ) {
+      cleanup();
+    }
+  };
+  chrome.downloads.onChanged?.addListener(onChanged);
+  setTimeout(cleanup, BLOB_REVOKE_FALLBACK_MS);
+}
+
 // Store only filenames and signatures (never full data URLs) so worker suspension
 // and concurrent JSON/MD clicks don't drop or swap filenames.
 async function handleDownload(
@@ -120,11 +161,39 @@ async function handleDownload(
   if (!isAllowedDownloadUrl(url, mimeType)) {
     return { ok: false, error: "Unsupported download URL type." };
   }
-  if (!chrome.storage.session) {
-    return { ok: false, error: "Extension session storage is unavailable in this Chrome version." };
-  }
 
   const filename = sanitizeDownloadFilename(rawFilename, mimeType);
+  // Firefox lacks onDeterminingFilename and blocks data: URLs in downloads.download,
+  // so convert data: URLs to a background-owned blob: URL that survives popup dismissal.
+  if (!supportsDeterminingFilename) {
+    let downloadUrl = url;
+    let createdBlobUrl: string | null = null;
+    if (url.startsWith("data:")) {
+      createdBlobUrl = URL.createObjectURL(dataUrlToBlob(url, mimeType));
+      downloadUrl = createdBlobUrl;
+    }
+    return new Promise((resolve) => {
+      chrome.downloads.download({ url: downloadUrl, filename, saveAs: true }, (downloadId) => {
+        if (chrome.runtime.lastError || downloadId === undefined) {
+          if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+          resolve({
+            ok: false,
+            error: chrome.runtime.lastError?.message ?? "Download could not be started.",
+          });
+          return;
+        }
+        if (createdBlobUrl) {
+          scheduleBackgroundBlobRevoke(createdBlobUrl, downloadId);
+        }
+        resolve({ ok: true, downloadId });
+      });
+    });
+  }
+
+  if (!chrome.storage.session) {
+    return { ok: false, error: "Extension session storage is unavailable in this browser version." };
+  }
+
   const sig = await computeUrlSignature(url);
   await withQueueLock(async () => {
     const queue = await readPendingQueue();
@@ -174,27 +243,29 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
   return true;
 });
 
-chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
-  if (item.byExtensionId !== chrome.runtime.id) {
-    suggest();
-    return false;
-  }
-  popMatchingFilename(item)
-    .then((filename) => {
-      if (filename) {
-        suggest({ filename, conflictAction: "uniquify" });
-      } else {
-        suggest();
-      }
-    })
-    .catch(() => {
+if (supportsDeterminingFilename) {
+  chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+    if (item.byExtensionId !== chrome.runtime.id) {
       suggest();
-    });
-  return true;
-});
+      return false;
+    }
+    popMatchingFilename(item)
+      .then((filename) => {
+        if (filename) {
+          suggest({ filename, conflictAction: "uniquify" });
+        } else {
+          suggest();
+        }
+      })
+      .catch(() => {
+        suggest();
+      });
+    return true;
+  });
 
-chrome.downloads.onChanged.addListener((delta) => {
-  if (delta.state?.current === "complete" || delta.state?.current === "interrupted") {
-    void chrome.storage.session?.remove(`${SESSION_DL_PREFIX}${delta.id}`);
-  }
-});
+  chrome.downloads.onChanged.addListener((delta) => {
+    if (delta.state?.current === "complete" || delta.state?.current === "interrupted") {
+      void chrome.storage.session?.remove(`${SESSION_DL_PREFIX}${delta.id}`);
+    }
+  });
+}

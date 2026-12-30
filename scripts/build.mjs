@@ -4,6 +4,44 @@ import { fileURLToPath } from "node:url";
 import { build } from "vite";
 
 const rootDir = fileURLToPath(new URL("..", import.meta.url));
+const defaultGeckoId = "segue@ysfw.github.io";
+
+function buildFirefoxTarget() {
+  const distDir = resolve(rootDir, "dist");
+  const firefoxDir = resolve(rootDir, "dist-firefox");
+  const manifestPath = resolve(distDir, "manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+
+  if (!manifest.background?.service_worker) {
+    throw new Error("Expected public/manifest.json to declare background.service_worker.");
+  }
+
+  fs.rmSync(firefoxDir, { recursive: true, force: true });
+  fs.cpSync(distDir, firefoxDir, { recursive: true });
+
+  const geckoId = process.env.GECKO_EXTENSION_ID?.trim() || defaultGeckoId;
+  const firefoxManifest = {
+    ...manifest,
+    background: {
+      scripts: [manifest.background.service_worker],
+    },
+    browser_specific_settings: {
+      gecko: {
+        id: geckoId,
+        strict_min_version: "115.0",
+        data_collection_permissions: {
+          required: ["none"],
+        },
+      },
+    },
+  };
+  delete firefoxManifest.minimum_chrome_version;
+
+  fs.writeFileSync(
+    resolve(firefoxDir, "manifest.json"),
+    `${JSON.stringify(firefoxManifest, null, 2)}\n`,
+  );
+}
 
 function assertVersionsMatch() {
   const pkg = JSON.parse(fs.readFileSync(resolve(rootDir, "package.json"), "utf8"));
@@ -80,6 +118,8 @@ async function runBuild() {
       throw new Error(`${script} must start cleanly with an IIFE (got: ${JSON.stringify(head)})`);
     }
   }
+
+  buildFirefoxTarget();
 }
 
 runBuild().catch((err) => {

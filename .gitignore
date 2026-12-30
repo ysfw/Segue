@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-firefox/
 demo/node_modules/
 demo/out/
 .env
