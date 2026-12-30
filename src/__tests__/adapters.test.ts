@@ -18,6 +18,10 @@ import { harvestWithAutoScroll, mergeHarvestedMessages } from "../content/auto-s
 import { detectPageTheme } from "../content/theme";
 import { PLATFORMS, detectPlatformFromUrl } from "../platforms";
 
+function loadFixture(name: string): string {
+  return readFileSync(resolve(process.cwd(), "src/__tests__/fixtures", name), "utf8");
+}
+
 function makeDoc(title: string, bodyHtml: string): Document {
   return new DOMParser().parseFromString(
     `<!doctype html><html><head><title>${title}</title></head><body>${bodyHtml}</body></html>`,
@@ -126,29 +130,7 @@ describe("shared adapter helpers", () => {
 
 describe("chatgptAdapter", () => {
   it("extracts classic turns, CM6 canvas lines, validated languages, and attachments", () => {
-    const doc = makeDoc(
-      "JWT debugging - ChatGPT",
-      `
-        <main>
-          <article data-testid="conversation-turn-1">
-            <div data-message-author-role="user">
-              <div class="whitespace-pre-wrap">Check this config please</div>
-              <div data-testid="attachment-chip" title="auth-config.json">auth-config.json</div>
-            </div>
-          </article>
-          <article data-testid="conversation-turn-2">
-            <div data-message-author-role="assistant">
-              <div class="markdown"><p>Use expiry:</p></div>
-              <div class="markdown"><pre><div><span>Wrap</span><span>typescript</span><button>Copy</button></div><code>const ttl = "15m";</code></pre></div>
-            </div>
-          </article>
-        </main>
-        <section data-testid="canvas-panel">
-          <h2>token.ts</h2>
-          <div class="cm-content" data-language="ts;bad"><div class="cm-line">export const A = 1;</div><div class="cm-line">export const B = 2;</div></div>
-        </section>
-      `,
-    );
+    const doc = makeDoc("JWT debugging - ChatGPT", loadFixture("chatgpt-classic.html"));
 
     const result = chatgptAdapter.extract(doc, "https://chatgpt.com/c/1");
     expect(result.source).toBe("chatgpt");
@@ -168,26 +150,7 @@ describe("chatgptAdapter", () => {
   });
 
   it("extracts app-shell headings (h3/h4) and ignores bare .cm-content outside Canvas", () => {
-    const doc = makeDoc(
-      "Project chat - ChatGPT",
-      `
-        <main>
-          <div data-turn-key="t-1">
-            <div>
-              <h3 class="sr-only" data-conversation-role="user">You said:</h3>
-              <div>
-                <div class="whitespace-pre-wrap">Continue step 2</div>
-                <div data-testid="attachment-chip" title="notes.md">notes.md</div>
-              </div>
-            </div>
-            <div>
-              <h4 class="sr-only" data-conversation-role="assistant">ChatGPT said:</h4>
-              <div><p>Final conclusion.</p><div class="cm-content">inline editor</div></div>
-            </div>
-          </div>
-        </main>
-      `,
-    );
+    const doc = makeDoc("Project chat - ChatGPT", loadFixture("chatgpt-app-shell.html"));
 
     const result = chatgptAdapter.extract(doc, "https://chatgpt.com/g/g-p-6b2/c/123");
     expect(result.messages[0]).toEqual({
@@ -198,34 +161,40 @@ describe("chatgptAdapter", () => {
     expect(result.messages[1]?.content).toContain("Final conclusion.");
     expect(result.artifacts).toEqual([]);
   });
+
+  it("ignores stale cached conversations mounted in main with zero rects or display:none", () => {
+    const doc = makeDoc("Active chat - ChatGPT", loadFixture("chatgpt-stale-targets.html"));
+
+    const targets = Array.from(doc.querySelectorAll("[data-chatgpt-conversation-selection-target]"));
+    Object.defineProperty(targets[0]!, "getClientRects", {
+      value: () => [{ width: 800, height: 600 }],
+      configurable: true,
+    });
+    Object.defineProperty(targets[1]!, "getClientRects", {
+      value: () => [],
+      configurable: true,
+    });
+
+    expect(chatgptAdapter.getConversationId?.(doc)).toBe("active-id");
+    expect(chatgptAdapter.isStreaming?.(doc)).toBe(false);
+    const activeRes = chatgptAdapter.extract(doc, "https://chatgpt.com/c/active-id");
+    expect(activeRes.messages).toEqual([
+      { index: 1, role: "user", content: "Active question" },
+      { index: 2, role: "assistant", content: "Active reply" },
+    ]);
+
+    // Also verify ancestor display:none fallback when layout rects are unavailable (e.g. jsdom).
+    for (const target of targets) {
+      Object.defineProperty(target, "getClientRects", { value: () => [], configurable: true });
+    }
+    expect(chatgptAdapter.getConversationId?.(doc)).toBe("active-id");
+    expect(chatgptAdapter.extract(doc, "https://chatgpt.com/c/active-id").messages).toHaveLength(2);
+  });
 });
 
 describe("claudeAdapter", () => {
   it("extracts sibling attachments, prefers textarea over iframe, warns on iframe-only artifacts, and excludes artifact text from turns", () => {
-    const doc = makeDoc(
-      "Schema design - Claude",
-      `
-        <div data-test-render-count="1">
-          <span data-testid="file-chip" title="schema.sql">schema.sql</span>
-          <div data-testid="user-message"><p>Review the migration plan.</p></div>
-        </div>
-        <div data-test-render-count="1">
-          <div data-is-streaming="true">
-            <div class="font-claude-response"><div class="standard-markdown"><p>Add an index on <code>user_id</code>.</p></div></div>
-          </div>
-        </div>
-        <aside data-testid="artifact-view">
-          <header><span data-testid="artifact-title">migration.sql</span></header>
-          <div class="font-claude-message">artifact noise</div>
-          <textarea>SELECT 1;</textarea>
-          <iframe src="about:blank"></iframe>
-        </aside>
-        <aside aria-label="Artifact preview">
-          <h2>widget.html</h2>
-          <iframe src="about:blank"></iframe>
-        </aside>
-      `,
-    );
+    const doc = makeDoc("Schema design - Claude", loadFixture("claude-artifacts.html"));
 
     expect(claudeAdapter.isStreaming?.(doc)).toBe(true);
     const result = claudeAdapter.extract(doc, "https://claude.ai/chat/2");
@@ -241,10 +210,15 @@ describe("claudeAdapter", () => {
     expect(result.panelWarnings[0]).toContain("widget.html");
 
     const secretTitle = `secret-${["sk", "proj", "abcdefghijklmnopqrstuvwxyz1234"].join("-")}`;
-    const secretDoc = makeDoc(
-      "Secret - Claude",
-      `<aside aria-label="Artifact preview"><h2>${secretTitle}</h2><iframe src="about:blank"></iframe></aside>`,
-    );
+    const secretDoc = makeDoc("Secret - Claude", "");
+    const aside = secretDoc.createElement("aside");
+    aside.setAttribute("aria-label", "Artifact preview");
+    const heading = secretDoc.createElement("h2");
+    heading.textContent = secretTitle;
+    const iframe = secretDoc.createElement("iframe");
+    iframe.setAttribute("src", "about:blank");
+    aside.append(heading, iframe);
+    secretDoc.body.appendChild(aside);
     const secretRes = claudeAdapter.extract(secretDoc, "https://claude.ai/chat/3");
     expect(secretRes.panelWarnings[0]).toContain("redacted title");
     expect(secretRes.panelWarnings[0]).not.toContain("sk-proj-");
@@ -258,17 +232,14 @@ describe("geminiAdapter", () => {
 
     const userQuery = doc.createElement("user-query");
     const userShadow = userQuery.attachShadow({ mode: "open" });
-    userShadow.innerHTML = `
-      <div class="query-text"><p>First paragraph.</p><p>Second paragraph.</p></div>
-      <div data-test-id="file-chip" title="api-spec.yaml">api-spec.yaml</div>
-    `;
+    userShadow.innerHTML = loadFixture("gemini-user-shadow.html");
 
     const modelResponse = doc.createElement("model-response");
     const modelShadow = modelResponse.attachShadow({ mode: "open" });
-    modelShadow.innerHTML = `<message-content><p>Start with <strong>v2</strong>.</p></message-content>`;
+    modelShadow.innerHTML = loadFixture("gemini-model-shadow.html");
 
     const canvas = doc.createElement("immersive-editor");
-    canvas.innerHTML = `<h2>spec.ts</h2><div class="cm-content"><div class="cm-line">fn() {</div><div class="cm-line">  return 1;</div><div class="cm-line">}</div></div>`;
+    canvas.innerHTML = loadFixture("gemini-canvas.html");
 
     chat.append(userQuery, modelResponse, canvas);
 
@@ -498,6 +469,25 @@ describe("harvestWithAutoScroll", () => {
       ).rejects.toThrow("URL changed");
       window.history.replaceState({}, "", origHref);
       // Only the initial scroll-to-top call should occur, never a restore after URL changed.
+      expect(sets).toEqual([0]);
+
+      sets.length = 0;
+      let currentId = "chat-a";
+      let idCalls = 0;
+      const convPending = harvestWithAutoScroll({
+        scrollRoot: container,
+        autoScroll: true,
+        expectedUrl,
+        getConversationId: () => currentId,
+        extractOnce: () => {
+          idCalls++;
+          if (idCalls === 1) currentId = "chat-b";
+          return { ...baseMeta, messages: [{ index: 1, role: "user" as const, content: "x" }] };
+        },
+      });
+      await expect(
+        Promise.all([vi.runAllTimersAsync(), convPending]),
+      ).rejects.toThrow("Conversation changed");
       expect(sets).toEqual([0]);
     } finally {
       vi.useRealTimers();

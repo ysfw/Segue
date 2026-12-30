@@ -1,0 +1,25 @@
+<main>
+  <div data-chatgpt-conversation-selection-target="active-id" data-transcript-hidden="false" style="display:flex">
+    <div>
+      <h4 class="sr-only" data-conversation-role="user">You said:</h4>
+      <div class="whitespace-pre-wrap">Active question</div>
+    </div>
+    <div>
+      <h4 class="sr-only" data-conversation-role="assistant">ChatGPT said:</h4>
+      <div><p>Active reply</p></div>
+    </div>
+  </div>
+  <div id="stale-wrapper" style="display:none">
+    <div data-chatgpt-conversation-selection-target="stale-id" data-transcript-hidden="false" style="display:flex">
+      <div>
+        <h4 class="sr-only" data-conversation-role="user">You said:</h4>
+        <div class="whitespace-pre-wrap">Stale question</div>
+      </div>
+      <div>
+        <h4 class="sr-only" data-conversation-role="assistant">ChatGPT said:</h4>
+        <div><p>Stale reply</p></div>
+      </div>
+      <button data-testid="stop-button">Stop</button>
+    </div>
+  </div>
+</main>

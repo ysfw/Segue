@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_HANDOFF_INSTRUCTION,
@@ -14,6 +16,10 @@ import { buildCodeFence, wrapInlineCode } from "../core/markdown";
 import { detectSecrets, scanMessageSecretLabels } from "../core/secrets";
 import type { RawExtraction } from "../types/segue";
 
+function loadFixture(name: string): string {
+  return readFileSync(resolve(process.cwd(), "src/__tests__/fixtures", name), "utf8");
+}
+
 function parseHtml(html: string): Element {
   const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, "text/html");
   return doc.getElementById("root")!;
@@ -21,23 +27,7 @@ function parseHtml(html: string): Element {
 
 describe("elementToMarkdown", () => {
   it("preserves headings, lists, links, tables, inline code, and skips UI noise", () => {
-    const root = parseHtml(`
-      <h2>Summary</h2>
-      <p>Use <strong>strict </strong>mode with <code>tsc --noEmit</code> and check <a href="https://example.com/a(b)">[docs]</a>.</p>
-      <button type="button">Copy</button>
-      <span aria-hidden="true">hidden noise</span>
-      <div hidden>secret dom</div>
-      <span class="cdk-visually-hidden">screen reader text</span>
-      <ol start="0">
-        <li>Zero item</li>
-        <li>Second item<div><ul><li>Nested via div</li></ul></div></li>
-      </ol>
-      <table>
-        <tfoot><tr><td>foot</td><td>end</td></tr></tfoot>
-        <thead><tr><th>Key</th><th>Value</th></tr></thead>
-        <tbody><tr><td>env</td><td>prod | eu</td></tr></tbody>
-      </table>
-    `);
+    const root = parseHtml(loadFixture("markdown-rich.html"));
 
     const md = elementToMarkdown(root);
     expect(md).toContain("## Summary");
@@ -59,20 +49,13 @@ describe("elementToMarkdown", () => {
   });
 
   it("handles inline backticks, unsafe URLs, images, KaTeX, multiline lists, and shadow DOM", () => {
-    const root = parseHtml(`
-      <p>Run <code>\`x\`</code> and <a href="javascript:alert(1)">bad</a> and <a href="data:text/html,hi">also bad</a> and <a href="file&#9;:///etc/passwd">file bad</a> and <a href="//evil.example">proto rel</a>.</p>
-      <p><a href="https://a.com/>[x](javascript:alert(1))">escape</a></p>
-      <p><img alt="dia[gram]" src="javascript:alert(1)" /> <img alt="ok[1]" src="https://example.com/a(b).png" /></p>
-      <p><span class="katex"><math><mi>x</mi></math><annotation encoding="application/x-tex">E = mc^2</annotation></span></p>
-      <div class="katex-display"><annotation encoding="application/x-tex">a^2 + b^2 = c^2</annotation></div>
-      <ul><li>line 1<br />line 2</li></ul>
-      <pre data-language="sh">echo hi</pre>
-      <pre>~~~md\ntilde fence\n~~~</pre>
-    `);
+    const root = parseHtml(loadFixture("markdown-security.html"));
     const host = document.createElement("custom-el");
     host.appendChild(document.createTextNode("   \n  "));
     const shadow = host.attachShadow({ mode: "open" });
-    shadow.innerHTML = `<p>From shadow</p>`;
+    const shadowParagraph = document.createElement("p");
+    shadowParagraph.textContent = "From shadow";
+    shadow.appendChild(shadowParagraph);
     root.appendChild(host);
 
     const md = elementToMarkdown(root);
@@ -92,9 +75,7 @@ describe("elementToMarkdown", () => {
   });
 
   it("extracts code language tags and widens fences for nested backticks", () => {
-    const root = parseHtml(`
-      <pre><div><span>markdown</span><button>Copy code</button></div><code class="language-markdown">Example:\n\`\`\`ts\nconst x = 1;\n\`\`\`\n</code></pre>
-    `);
+    const root = parseHtml(loadFixture("markdown-nested-fence.html"));
 
     const md = elementToMarkdown(root);
     expect(md).toContain("````markdown");
